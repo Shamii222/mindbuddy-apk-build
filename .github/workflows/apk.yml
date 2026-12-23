@@ -1,0 +1,39 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: zillehasnain1/Mindbuddy-main
+          ref: main
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+      - name: Build
+        working-directory: app
+        run: |
+          sed -i 's/-Xmx8G -XX:MaxMetaspaceSize=4G/-Xmx4G -XX:MaxMetaspaceSize=1G/' android/gradle.properties
+          flutter --disable-analytics
+          flutter pub get
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          flutter build apk --release --dart-define=APP_ENV=prod --dart-define=WORKER_URL=https://mindbuddy.mindbuddy-worker.workers.dev
+          cp $APK ../MindBuddy.apk
+          flutter build apk --release --dart-define=APP_ENV=demo
+          cp $APK ../MindBuddy-demo.apk
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.0.0-${{ github.run_number }}" MindBuddy.apk MindBuddy-demo.apk -R ${{ github.repository }} --target ${{ github.sha }} --title "MindBuddy 1.0.0" --notes "Test build. MindBuddy.apk uses the live server, MindBuddy-demo.apk uses sample data."
